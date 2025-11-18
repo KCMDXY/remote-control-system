@@ -12,6 +12,7 @@
 
 // 唯一的应用程序对象
 //分支002
+//本地库验收：解决git占用C盘后的第2次提交实验
 CWinApp theApp;
 
 using namespace std;
