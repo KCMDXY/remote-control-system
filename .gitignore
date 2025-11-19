@@ -4,10 +4,12 @@
 
 /实验.test
 /RemoteCtrl/RemoteCtrl.vcxproj.user
-/RemoteCtrl/.vs/RemoteCtrl/v17
+
 /RemoteCtrl/RemoteCtrl/x64/Debug/RemoteCtrl.obj
 /RemoteClient/RemoteClient.vcxproj.user
 /RemoteClient/x64
+
+/RemoteCtrl/.vs
 /RemoteCtrl/x64
 /RemoteCtrl/RemoteCtrl
 /RemoteCtrl/RemoteCtrl/Debug
