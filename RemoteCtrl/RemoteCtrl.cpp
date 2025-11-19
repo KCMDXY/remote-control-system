@@ -13,6 +13,7 @@
 // 唯一的应用程序对象
 //分支001
 //解决git占用C盘后的第2次提交实验
+//2025.11.19决定，本地开发直接在master分支进行操作，local_branch分支用于协作开发与本地版本验证
 CWinApp theApp;
 
 using namespace std;
@@ -34,7 +35,32 @@ int main()
         }
         else
         {
-            // TODO: 在此处为应用程序的行为编写代码。
+            //1进度的可控性 2对接的方便性 3可行性评估，提早暴露风险
+            // TOD0: socket（套接字）、bind（绑定）、listen（监听）、
+            //       accept（接收）、read（读取）、write（写入）、close（关闭）
+            //套接字初始化
+            WSADATA data;
+            WSAStartup(MAKEWORD(1, 1), &data);
+            //WSAStartup：启动 Winsock 库，MAKEWORD(1,1)指定使用 Winsock 1.1 版本（兼容基础 TCP/IP 功能），&data用于接收初始化结果。
+            SOCKET serv_sock = socket(PF_INET, SOCK_STREAM, 0);
+            //PF_INET：使用 IPv4 地址族; SOCK_STREAM 为TCP协议，可靠传输适合当前项目
+            //TPDO:校验
+            sockaddr_in  serv_adr;//创建一个IPV4地址族的变量
+            memset(&serv_adr, 0, sizeof(serv_adr));//使用前将地址全部初始化为0防止干扰
+            serv_adr.sin_family = AF_INET;//指定地址族为 IPv4（与PF_INET对应）
+            serv_adr.sin_addr.s_addr = INADDR_ANY;//绑定到当前主机的所有可用 IP 地址（服务端通常用这个值，接收任意 IP 的客户端连接）
+            serv_adr.sin_port = htons(9527);
+            //绑定
+            bind(serv_sock, (sockaddr*)&serv_adr, sizeof(serv_adr));
+            //TODO:
+            listen(serv_sock, 1);
+            char buffer[1024];
+            recv(serv_sock, buffer, sizeof(buffer), 0);
+            send(serv_sock, buffer, sizeof(buffer), 0);
+            closesocket(serv_sock);
+            WSACleanup();
+            //全局静态变量的销毁
+
         }
     }
     else
