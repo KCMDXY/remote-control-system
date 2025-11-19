@@ -19,4 +19,8 @@ NTUSER.DAT*
 # 忽略VS相关文件
 .vs/
 
+Debug/
+
+
+
 
