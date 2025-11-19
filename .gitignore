@@ -10,6 +10,7 @@
 /RemoteClient/x64
 /RemoteCtrl/x64
 /RemoteCtrl/RemoteCtrl
+/RemoteCtrl/RemoteCtrl/Debug
 
 # 忽略系统文件
 NTUSER.DAT*
