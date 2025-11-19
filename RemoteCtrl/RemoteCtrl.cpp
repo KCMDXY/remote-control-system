@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "framework.h"
 #include "RemoteCtrl.h"
+#include "ServerSocket.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -39,6 +40,7 @@ int main()
             // TOD0: socket（套接字）、bind（绑定）、listen（监听）、
             //       accept（接收）、read（读取）、write（写入）、close（关闭）
             //套接字初始化
+            server;//定义在套接字服务类（头文件与.cpp文件）中的变量，可以直接用
             WSADATA data;
             WSAStartup(MAKEWORD(1, 1), &data);
             //WSAStartup：启动 Winsock 库，MAKEWORD(1,1)指定使用 Winsock 1.1 版本（兼容基础 TCP/IP 功能），&data用于接收初始化结果。
