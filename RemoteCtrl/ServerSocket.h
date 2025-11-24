@@ -80,7 +80,7 @@ private:
 	
 	CServerSocket(const CServerSocket& ss) {
 		m_sock = ss.m_sock;
-		m_client - ss.m_client;//初始化
+		m_client = ss.m_client;//初始化
 	};
 	//拷贝构造函数，同样是私有成员（单例模式下禁止对象拷贝，确保唯一实例）
 
