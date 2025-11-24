@@ -24,7 +24,7 @@ public:
 		if (m_sock == -1) {
 			return false;
 		}//TPDO:校验
-		sockaddr_in  serv_adr, client_adr;//创建一个IPV4地址族的变量
+		sockaddr_in  serv_adr;//创建一个IPV4地址族的变量
 		memset(&serv_adr, 0, sizeof(serv_adr));//使用前将地址全部初始化为0防止干扰
 		serv_adr.sin_family = AF_INET;//指定地址族为 IPv4（与PF_INET对应）
 		serv_adr.sin_addr.s_addr = INADDR_ANY;//绑定到当前主机的所有可用 IP 地址（服务端通常用这个值，接收任意 IP 的客户端连接）
