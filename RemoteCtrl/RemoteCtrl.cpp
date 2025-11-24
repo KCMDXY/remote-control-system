@@ -35,19 +35,46 @@ int main()
             nRetCode = 1;
         }
         else
-        {
-            //1进度的可控性 2对接的方便性 3可行性评估，提早暴露风险
-            // TOD0: socket（套接字）、bind（绑定）、listen（监听）、
-            //       accept（接收）、read（读取）、write（写入）、close（关闭）
-            //套接字初始化
-            //server;//定义在套接字服务类（头文件与.cpp文件）中的变量，可以直接用
+        {   /*1进度的可控性 2对接的方便性 3可行性评估，提早暴露风险
+                TOD0: socket（套接字）、bind（绑定）、listen（监听）、
+                  accept（接收）、read（读取）、write（写入）、close（关闭）
+            */
 
-        /*注意：以下WSAStartup与WSAScleanup的服务器建立过程并不能直接使用，他是一个思路，
-        但是每当我们进行面向对象的开发时，构建服务器之前都要有一套这样的考虑流程。
-        那么服务器建立的这个流程，我们的希望则是他在程序第一次运行时也进行运行，在程序结束时也进行1次终止且全过程仅运行一次，
-        那么静态全局变量就符合我们的要求了，我们可以将这个需求封装成一个静态全局变量的模块，然后调用即可。
-        */
+            CServerSocket* pserver = CServerSocket::getInstance();//创建单例
+            int count=0;
+            while (CServerSocket::getInstance() != nullptr) {
+                if (pserver->InitSocket() == false) {
+                    MessageBox(NULL, _T("网络初始化异常，未能成功初始化，请检查网络状态！"), _T("网络初始化失败"), MB_OK | MB_ICONERROR);
+                    exit(0);
+                }
+                if (pserver->AcceptClient() == false) {
+                    if (count >= 3) {
+                        MessageBox(NULL, _T("多次无法正常接入用户，结束程序！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+                        exit(0);
+                    }
+                    MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+                    count++;
+                }
+                int ret = pserver->DealCommand();
+            }
+             
 
+//套接字初始化
+/*
+{
+    CServerSocket server;//套接字服务类的对象，声明以后自动调用构造、析构函数，套接字再次初始化，会造成错误
+}
+    //CServerSocket类的本意是我自己创建一个类对网络初始化的代码进行封装，在main函数中可以做到调用仅一次；
+    //但是如果有人也在main函数中创建一个CServerSocket的对象，那么构造函数析构函数会再次被调用，造成错误
+    //为了防止这种错误，我们需要引入“单例”的概念，
+*/
+
+/*注意：以下WSAStartup与WSAScleanup的服务器建立过程并不能直接使用，他是一个思路，
+但是每当我们进行面向对象的开发时，构建服务器之前都要有一套这样的考虑流程。
+那么服务器建立的这个流程，我们的希望则是他在程序第一次运行时也进行运行，在程序结束时也进行1次终止且全过程仅运行一次，
+那么静态全局变量就符合我们的要求了，我们可以将这个需求封装成一个静态全局变量的模块，然后调用即可。
+*/
+/*
             //WSADATA data;
             //WSAStartup(MAKEWORD(1, 1), &data);
             //WSAStartup：启动 Winsock 库，MAKEWORD(1,1)指定使用 Winsock 1.1 版本（兼容基础 TCP/IP 功能），&data用于接收初始化结果。
@@ -65,13 +92,16 @@ int main()
             listen(serv_sock, 1);//监听端一般只有一个人，也就是控制方不会有很多人
             char buffer[1024];
             int cli_sz = sizeof(client_adr);
-            //SCOKET client = accept(serv_sock,(sockaddr*)&client_adr,&clisz);
+            //SOCKET client = accept(serv_sock,(sockaddr*)&client_adr,&cli_sz);
             //recv(client, buffer, sizeof(buffer), 0);
             //send(client, buffer, sizeof(buffer), 0);
             closesocket(serv_sock);
             //WSACleanup();//与WSAStartup()成对出现，清除网络用
 
             //全局静态变量：在程序运行之前就会进行初始化，在main函数返回后才会进行析构，可以满足我们对服务器建立与断连的要求。
+*/
+
+
 
         }
     }
