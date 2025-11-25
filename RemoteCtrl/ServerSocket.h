@@ -4,6 +4,74 @@
 #include "framework.h"//网络编程的头文件
 
 
+class CPacket
+{
+public:
+	CPacket():sHead(0),nLength(0),sCmd(0),sSum(0){}
+	CPacket(const CPacket& pack) {
+		sHead = pack.sHead;
+		nLength = pack.nLength;
+		sCmd = pack.sCmd;
+		strData = pack.strData;
+		sSum = pack.sSum;
+	}//复制构造函数
+	CPacket(const byte* pData, size_t& nSize) {
+		size_t i = 0;
+		for (; i < nSize; i++) {
+			if (*(WORD*)(pData+i) == 0xFEFF) {
+				sHead = *(WORD*)(pData + i);
+				i += 2;//防止出现前两个十六进制其实是FE FF，但是如果数据报的长度就是2个字节，所以此时解析后边的数据报长度就会出错
+				break; //所以如果符合也要加2，这样出循环后，如果i>=nSize（nSize==2），就说明还是找不到包头
+			}
+		}
+		if (i + 4 + 2 + 2 >= nSize) {//包数据可能不全，或者包头未能全部接收到
+			nSize = 0;
+			return;
+		//如果i大于数据报长度，说明前边的循环没有在检验到包头后就退出，说明端口号不是目的端口号，数据报不是目的设备发出的，要舍弃
+		}
+		nLength = *(WORD *)(pData + i);//此时nLength在端口号后边，也就是固定位sHead后边、包长度标志位的地方
+		i += 4;
+		if (nLength + i > nSize) { //包未完全接收到，就返回，解析失败
+			nSize = 0;
+			return;
+		}
+		sCmd = *(WORD*)(pData + i);//提取控制命令的内容
+		i += 2;//同时i向后移动两位
+		if (nLength > 4) {
+			strData.resize(nLength - 2 - 2);//减去控制命令和检验和剩下的就是包的数据内容
+			memcpy((void*)strData.c_str(), pData + i, nLength - 4);
+			i += nLength - 4;
+		}
+		sSum = *(WORD*)(pData + i);//提取检验和内容
+		i += 2;//i向后移两位
+		WORD sum = 0;
+		for (size_t j = 0; j < strData.size(); j++) {
+			sum += byte(strData[i]) & 0xFF;
+		}
+		if (sum == sSum) {
+			nSize = i;//head2 length4 data...
+			return;
+		}
+	}
+	~CPacket(){}
+	CPacket& operator=(const CPacket& pack) {
+		if (this != &pack) {
+			sHead = pack.sHead;
+			nLength = pack.nLength;
+			sCmd = pack.sCmd;
+			strData = pack.strData;
+			sSum = pack.sSum;
+		}
+		return *this;//如果自己等于自己，那么直接返回自己不用赋值。
+	}//类赋值运算符函数
+public:
+	WORD sHead;//固定位FE FF
+	DWORD nLength;//包长度
+	WORD sCmd;//控制命令
+	std::string strData;//包数据
+	WORD sSum;//检验和
+};
+
 class CServerSocket
 {
 public:
@@ -51,16 +119,32 @@ public:
 	}
 	/*获取客户端的函数*/
 
+
+#define BUFFER_SIZE 4096
+	/*关于包的设置，也就是说本地进行数据报缓存的设计思路为尽量适中；
+	包的构成：包头，长度，命令，检验。包头一般包含4位端口号（用于在公网上找寻目的设备）。*/
 	int DealCommand() {
-		if (m_client == -1)return false;
-		char buffer[1024] = "";
+		if (m_client == -1)return -1;//如果客户端解析失败
+		//char buffer[1024] = "";
+		char* buffer = new char[BUFFER_SIZE];//最大可缓存4K大小的包
+		memset(buffer, 0, BUFFER_SIZE);
+		size_t index = 0;//记录数据报总长度
 		while (true) {
-			int len = recv(m_client, buffer, sizeof(buffer), 0);
+			size_t len = recv(m_client, buffer+index, BUFFER_SIZE-index, 0);
 			if (len <= 0) {
 				return -1;
 			}
 			//TODO:处理命令
+			index += len;
+			len = index;
+			m_packet = CPacket((byte*)buffer, len);
+			if (len > 0) { //如果数据解析成功
+				memmove(buffer, buffer + len, BUFFER_SIZE-len);//buffer是临时变量，用完要让他依次前移覆盖用过的地方方便下次使用
+				index -= len;
+				return  m_packet.sCmd;
+			}
 		}
+		return -1;//意外情况就返回-1（也就是数据解析失败）
 	}
 	/*校验客户端是否正确的函数*/
 
@@ -74,6 +158,7 @@ private:
 
 	SOCKET m_sock;//存放套接字
 	SOCKET m_client;//存放客户端
+	CPacket m_packet;//存放数据报
 
 	CServerSocket& operator-(const CServerSocket& ss) {}; 
 	//赋值运算符重载函数，这里是私有成员（结合单例模式，禁止对象赋值，避免多实例）

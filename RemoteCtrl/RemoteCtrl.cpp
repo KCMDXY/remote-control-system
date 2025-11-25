@@ -9,7 +9,13 @@
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
+//以下为配置项，比较简单的方法是进入项目->属性，去配置比较可视化
+//#pragma comment( linker, "/subsystem:windows /entry:WinMainCRTStartup" )
+//#pragma comment( linker, "/subsystem:windows /entry:mainCRTStartup" )
+//#pragma comment( linker, "/subsystem:console /entry:mainCRTStartup" )
+//#pragma comment( linker, "/subsystem:console /entry:WinMainCRTStartup" )
 
+// 唯一的应用程序对象
 
 // 唯一的应用程序对象
 //分支001
