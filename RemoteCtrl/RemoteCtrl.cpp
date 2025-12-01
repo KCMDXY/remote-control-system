@@ -22,24 +22,41 @@
 CWinApp theApp;
 
 using namespace std;
+//将字节数据（byte*）转换为十六进制字符串并输出到调试窗口（OutputDebugStringA），用于调试数据传输（如网络数据包）
+void Dump(byte* pData, size_t nSize) {
+    std::string strOut;
+    for (size_t i = 0; i < nSize; i++) {
+        char buf[8] = "";
+        // 每十六个字节换一行
+        if (i > 0 && (i % 16 == 0)) strOut += "\n";
+        // 每2个字节为一组，组间加空格（第1个字节后不加，第2个及之后的字节前加）
+        if (i > 0 && (i % 1 == 0) ) strOut += " ";
+        
+        snprintf(buf, sizeof(buf), "%02X", pData[i] & 0xFF);
+        strOut += buf;
+    }
+    strOut += "\n";
+    OutputDebugStringA(strOut.c_str());
+}
 
 //用于扫描磁盘信息并打包发回
-/*
-std::string MakeDriverInfo() { 
+int MakeDriverInfo() { 
     //1=>A  2=>B  3=>C ... 26=>Z;_chdrive函数返回0就代表识别到第几个的盘符，AB盘属于软盘，在8090年代淘汰，但操作系统中仍有他们的痕迹
     std::string result;//记录盘符结果
-    for (int i = 0; i <= 26; ++i) {
+    for (int i = 1; i <= 26; ++i) {
         if (_chdrive(i) == 0) {
             if (result.size() > 0) {
                 result += ',';
             }
-            result += "A" + i - 1;
+            result += 'A' + i - 1;
         }
     }
-    CServerSocket::getInstance()->Send(CPacket(1,(byte*)result.c_str(), result.size()));
-    return "abc";
+    CPacket pack(1, (byte*)result.c_str(), result.size());//声明一个包类的实例对扫描结果进行打包
+    Dump((byte*)pack.Data(), pack.Size());//把包数据用字节转换函数进行转换并输出
+    //CServerSocket::getInstance()->Send(pack);//2025.12.1没有网络，所以发不出去，会报错
+    return 0;
 }
-*/
+
 
 int main()
 {
@@ -82,7 +99,7 @@ int main()
             //}  
             
             //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
-            //MakeDriverInfo();//调用
+            MakeDriverInfo();//调用
 
 //套接字初始化
 /*

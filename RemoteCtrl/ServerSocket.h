@@ -1,5 +1,8 @@
 #pragma once
 
+#pragma pack(push)
+#pragma pack(1)  //先清空pack状态，再设置为1
+
 #include "pch.h"
 #include "framework.h"//网络编程的头文件
 
@@ -19,7 +22,7 @@ public:
 	//打包包的函数
 	CPacket(WORD nCmd,const byte*pData,size_t nSize) {
 		sHead = 0xFEFF;
-		nLength = nSize + 4;//包长度为数据长度+控制命令长度+检验和长度
+		nLength =(DWORD) (nSize + 4);//包长度为数据长度+控制命令长度+检验和长度
 		sCmd = nCmd;//控制命令，可以自由编号，比如说打包包命令我就定义为1号命令
 		strData.resize(nSize);
 		memcpy((void*)strData.c_str(), pData, nSize);
@@ -69,6 +72,7 @@ public:
 		}
 	}
 	~CPacket(){}
+	//类赋值运算符函数重构
 	CPacket& operator=(const CPacket& pack) {
 		if (this != &pack) {
 			sHead = pack.sHead;
@@ -79,14 +83,34 @@ public:
 		}
 		return *this;//如果自己等于自己，那么直接返回自己不用赋值。
 	}
-	//类赋值运算符函数重构
+	
+	//获取包数据大小
+	int Size() {
+		return nLength + 6;
+	}
+
+	//获取整个包的数据
+	const char* Data() {
+		strOut.resize(nLength + 6);
+		byte* pData = (byte*)strOut.c_str();//用指针指向strOut字符串数组，pData临时指针用于指向strOut复制包数据进去
+		*(WORD*)pData = sHead; pData += 2;
+		*(DWORD*)pData = nLength; pData += 4;
+		*(WORD*)pData = sCmd; pData += 2;
+		memcpy(pData, strData.c_str(), strData.size()); pData += strData.size();
+		*(WORD*)pData = sSum;
+		return strOut.c_str();
+	}
+
 public:
-	WORD sHead;//固定位FE FF
-	DWORD nLength;//包长度
-	WORD sCmd;//控制命令
+	WORD sHead;//固定位FE FF  2
+	DWORD nLength;//包长度 4
+	WORD sCmd;//控制命令  2
 	std::string strData;//包数据
-	WORD sSum;//检验和
+	WORD sSum;//检验和  2
+	std::string strOut;//整个包的数据
 };
+
+#pragma pack(pop) //将pack出栈，清空
 
 class CServerSocket
 {
@@ -171,9 +195,9 @@ public:
 		return send(m_client, pData, nSize, 0) > 0;
 	}
 
-	bool Send(const CPacket&pack) {
+	bool Send(CPacket&pack) {
 		if (m_client == -1)return false;
-		return send(m_client, (const char*) & pack, pack.nLength+2+4, 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
+		return send(m_client,pack.Data(), pack.Size(), 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
 	}
 
 
