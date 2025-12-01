@@ -15,7 +15,22 @@ public:
 		strData = pack.strData;
 		sSum = pack.sSum;
 	}//复制构造函数
-	CPacket(const byte* pData, size_t& nSize) {
+
+	//打包包的函数
+	CPacket(WORD nCmd,const byte*pData,size_t nSize) {
+		sHead = 0xFEFF;
+		nLength = nSize + 4;//包长度为数据长度+控制命令长度+检验和长度
+		sCmd = nCmd;//控制命令，可以自由编号，比如说打包包命令我就定义为1号命令
+		strData.resize(nSize);
+		memcpy((void*)strData.c_str(), pData, nSize);
+		sSum = 0;
+		for (size_t j = 0; j < strData.size(); j++) {
+			sSum += byte(strData[j]) & 0xFF;
+		}
+	}
+
+	//解析包的函数
+	CPacket(const byte* pData, size_t& nSize) :sHead(0), nLength(0), sCmd(0), sSum(0) {
 		size_t i = 0;
 		for (; i < nSize; i++) {
 			if (*(WORD*)(pData+i) == 0xFEFF) {
@@ -46,7 +61,7 @@ public:
 		i += 2;//i向后移两位
 		WORD sum = 0;
 		for (size_t j = 0; j < strData.size(); j++) {
-			sum += byte(strData[i]) & 0xFF;
+			sum += byte(strData[j]) & 0xFF;
 		}
 		if (sum == sSum) {
 			nSize = i;//head2 length4 data...
@@ -63,7 +78,8 @@ public:
 			sSum = pack.sSum;
 		}
 		return *this;//如果自己等于自己，那么直接返回自己不用赋值。
-	}//类赋值运算符函数
+	}
+	//类赋值运算符函数重构
 public:
 	WORD sHead;//固定位FE FF
 	DWORD nLength;//包长度
@@ -75,6 +91,8 @@ public:
 class CServerSocket
 {
 public:
+	/*拿取套接字内容函数，定义为公有静态函数，那么在外部就可以通过类名加::加函数名调用，
+	虚拟实例调用函数可以避免因为不能定义实例而导致的类内部所有函数都无法使用的状况发生。*/	
 	static CServerSocket* getInstance() {
 		if (m_instance == NULL) {
 			/*静态函数可以全局访问，静态函数没有this指针，
@@ -84,9 +102,8 @@ public:
 		 调用获取套接字时就不会合法销毁资源，这是不能被允许的，不报错但也要解决。*/
 		return m_instance;
 	}
-	/*拿取套接字内容函数，定义为公有静态函数，那么在外部就可以通过类名加::加函数名调用，
-	虚拟实例调用函数可以避免因为不能定义实例而导致的类内部所有函数都无法使用的状况发生。*/	
-
+	
+	/*校验套接字初始化合格与否的函数*/
 	bool InitSocket() {
 		//PF_INET：使用 IPv4 地址族; SOCK_STREAM 为TCP协议，可靠传输适合当前项目
 		if (m_sock == -1) {
@@ -106,8 +123,8 @@ public:
 		}//监听端一般只有一个人，也就是控制方不会有很多人
 		return true;
 	}
-	/*校验套接字初始化合格与否的函数*/
-
+	
+	/*获取客户端的函数*/
 	bool AcceptClient() {
 		sockaddr_in client_adr;
 		int cli_sz = sizeof(client_adr);
@@ -117,12 +134,14 @@ public:
 		//recv(client, buffer, sizeof(buffer), 0);
 		//send(client, buffer, sizeof(buffer), 0);
 	}
-	/*获取客户端的函数*/
+	
 
 
 #define BUFFER_SIZE 4096
 	/*关于包的设置，也就是说本地进行数据报缓存的设计思路为尽量适中；
 	包的构成：包头，长度，命令，检验。包头一般包含4位端口号（用于在公网上找寻目的设备）。*/
+
+	/*校验客户端是否正确的函数*/
 	int DealCommand() {
 		if (m_client == -1)return -1;//如果客户端解析失败
 		//char buffer[1024] = "";
@@ -146,12 +165,17 @@ public:
 		}
 		return -1;//意外情况就返回-1（也就是数据解析失败）
 	}
-	/*校验客户端是否正确的函数*/
 
 	bool Send(const char* pData, int nSize) {
 		if (m_client == -1)return false;
 		return send(m_client, pData, nSize, 0) > 0;
 	}
+
+	bool Send(const CPacket&pack) {
+		if (m_client == -1)return false;
+		return send(m_client, (const char*) & pack, pack.nLength+2+4, 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
+	}
+
 
 private:
 //将新增类实例所需要的函数定义成私有，那么非类内部代码定义实例就会报错而无法定义成功，这就叫单例。

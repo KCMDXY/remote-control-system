@@ -1,6 +1,3 @@
-[user]
-	name = cm k
-	email = 15027908328@163.com
 
 /实验.test
 /RemoteCtrl/RemoteCtrl.vcxproj.user
@@ -30,3 +27,4 @@ Debug/
 /RemoteCtrl/.vs/RemoteCtrl
 /RemoteCtrl/.vs/RemoteCtrl/FileContentIndex
 /RemoteCtrl/.vs/RemoteCtrl/FileContentIndex
+/RemoteCtrl/Debug/RemoteCtrl.pdb

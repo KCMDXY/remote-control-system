@@ -1,10 +1,10 @@
 ﻿// RemoteCtrl.cpp : 此文件包含 "main" 函数。程序执行将在此处开始并结束。
-//
 
 #include "pch.h"
 #include "framework.h"
 #include "RemoteCtrl.h"
 #include "ServerSocket.h"
+#include <direct.h> //与磁盘有关的库
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -15,15 +15,31 @@
 //#pragma comment( linker, "/subsystem:console /entry:mainCRTStartup" )
 //#pragma comment( linker, "/subsystem:console /entry:WinMainCRTStartup" )
 
-// 唯一的应用程序对象
 
 // 唯一的应用程序对象
-//分支001
-//解决git占用C盘后的第2次提交实验
-//2025.11.19决定，本地开发直接在master分支进行操作，local_branch分支用于协作开发与本地版本验证
+//分支003
+//2025.11.26决定，本地子功能开发在sub_func分支进行，local_branch分支用于协作开发与本地版本验证
 CWinApp theApp;
 
 using namespace std;
+
+//用于扫描磁盘信息并打包发回
+/*
+std::string MakeDriverInfo() { 
+    //1=>A  2=>B  3=>C ... 26=>Z;_chdrive函数返回0就代表识别到第几个的盘符，AB盘属于软盘，在8090年代淘汰，但操作系统中仍有他们的痕迹
+    std::string result;//记录盘符结果
+    for (int i = 0; i <= 26; ++i) {
+        if (_chdrive(i) == 0) {
+            if (result.size() > 0) {
+                result += ',';
+            }
+            result += "A" + i - 1;
+        }
+    }
+    CServerSocket::getInstance()->Send(CPacket(1,(byte*)result.c_str(), result.size()));
+    return "abc";
+}
+*/
 
 int main()
 {
@@ -46,25 +62,27 @@ int main()
                   accept（接收）、read（读取）、write（写入）、close（关闭）
             */
 
-            CServerSocket* pserver = CServerSocket::getInstance();//创建单例
-            int count=0;
-            if (pserver->InitSocket() == false) {
-                MessageBox(NULL, _T("网络初始化异常，未能成功初始化，请检查网络状态！"), _T("网络初始化失败"), MB_OK | MB_ICONERROR);
-                exit(0);
-            }
-            while (CServerSocket::getInstance() != nullptr) {
-                
-                if (pserver->AcceptClient() == false) {
-                    if (count >= 3) {
-                        MessageBox(NULL, _T("多次无法正常接入用户，结束程序！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
-                        exit(0);
-                    }
-                    MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
-                    count++;
-                }
-                int ret = pserver->DealCommand();
-            }
-             
+            //CServerSocket* pserver = CServerSocket::getInstance();//创建单例
+            //int count=0;
+            //if (pserver->InitSocket() == false) {
+            //    MessageBox(NULL, _T("网络初始化异常，未能成功初始化，请检查网络状态！"), _T("网络初始化失败"), MB_OK | MB_ICONERROR);
+            //    exit(0);
+            //}
+            //while (CServerSocket::getInstance() != nullptr) {
+            //    
+            //    if (pserver->AcceptClient() == false) {
+            //        if (count >= 3) {
+            //            MessageBox(NULL, _T("多次无法正常接入用户，结束程序！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+            //            exit(0);
+            //        }
+            //        MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+            //        count++;
+            //    }
+            //    int ret = pserver->DealCommand();
+            //}  
+            
+            //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
+            //MakeDriverInfo();//调用
 
 //套接字初始化
 /*
