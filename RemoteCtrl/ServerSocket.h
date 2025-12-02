@@ -105,9 +105,9 @@ public:
 	WORD sHead;//固定位FE FF  2
 	DWORD nLength;//包长度 4
 	WORD sCmd;//控制命令  2
-	std::string strData;//包数据
+	std::string strData;//包数据（仅包括包的数据部分）
 	WORD sSum;//检验和  2
-	std::string strOut;//整个包的数据
+	std::string strOut;//用于存放整个包的数据（包括固定位、长度、控制命令等等）
 };
 
 #pragma pack(pop) //将pack出栈，清空
@@ -190,23 +190,33 @@ public:
 		return -1;//意外情况就返回-1（也就是数据解析失败）
 	}
 
+	//发送包函数（需要自己指定包内容与大小）
 	bool Send(const char* pData, int nSize) {
 		if (m_client == -1)return false;
 		return send(m_client, pData, nSize, 0) > 0;
 	}
 
+	//自己打包包以后直接发送包的函数（需要传进来一个打包好的包）
 	bool Send(CPacket&pack) {
 		if (m_client == -1)return false;
 		return send(m_client,pack.Data(), pack.Size(), 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
 	}
 
+	//获取想要访问的目录路径的函数
+	bool GetFilePath(std::string strPath) {
+		if (m_packet.sCmd == 2) {
+			strPath = m_packet.strData;
+			return true;
+		}
+		return false;
+	}
 
 private:
 //将新增类实例所需要的函数定义成私有，那么非类内部代码定义实例就会报错而无法定义成功，这就叫单例。
 
-	SOCKET m_sock;//存放套接字
-	SOCKET m_client;//存放客户端
-	CPacket m_packet;//存放数据报
+	SOCKET m_sock;//存放套接字（服务器监听套接字）
+	SOCKET m_client;//存放建立好的客户端连接套接字（客户端与服务器进行通信用的套接字，是通信的必要字段）
+	CPacket m_packet;//存放数据报，里边会包含客户端与操控端的交互命令、产生的数据等等
 
 	CServerSocket& operator-(const CServerSocket& ss) {}; 
 	//赋值运算符重载函数，这里是私有成员（结合单例模式，禁止对象赋值，避免多实例）
@@ -267,6 +277,13 @@ private:
 	//他是一个类中类，主要用于实例化时的构造析构调用getInstance、releaseInstance函数，确保套接字资源的初始化与释放
 
 };
+
+/*关于一些知识的思考：
+* 可以把 m_sock 想象成 “服务器的电话号码”，所有客户端都通过这个号码打进来（发起连接）。
+* m_client 则是 “接通后的通话线路”，每个客户端拨通后会独占一条线路，线路上传递具体的 “对话内容”（数据）。
+* 服务器通过 “电话号码”（m_sock）接听电话（accept()），然后用 “通话线路”（m_client）与对方交流。
+* 
+*/
 
 
 //extern CServerSocket server;

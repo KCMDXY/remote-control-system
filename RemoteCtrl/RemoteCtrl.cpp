@@ -38,7 +38,6 @@ void Dump(byte* pData, size_t nSize) {
     strOut += "\n";
     OutputDebugStringA(strOut.c_str());
 }
-
 //用于扫描磁盘信息并打包发回
 int MakeDriverInfo() { 
     //1=>A  2=>B  3=>C ... 26=>Z;_chdrive函数返回0就代表识别到第几个的盘符，AB盘属于软盘，在8090年代淘汰，但操作系统中仍有他们的痕迹
@@ -57,6 +56,68 @@ int MakeDriverInfo() {
     return 0;
 }
 
+#include<list>
+#include<io.h> //里边有_findfirst函数
+//存放文件信息的结构体
+typedef struct file_info {
+    //结构体也可有构造函数
+    file_info() {
+        IsInvalid = 0;
+        IsDirectory = -1;
+        HasNext = 0;//默认没文件
+        memset(szFileName, 0, sizeof(szFileName));//清空文件名
+    }
+    bool IsInvalid = 0;//是否有效
+    bool IsDirectory;//是否为目录，0否、1是
+    bool HasNext;//是否还有后续，0无、1有（这里的后续是指路径下文件夹下面是否还有文件，为了查到一个文件就返回一个，而不是等着查了很多一直卡着不返回）
+    char szFileName[256];//存放文件名
+}FILEINFO,*PFILEINFO;
+
+//用于查看指定目录下的文件信息
+int MakeDirectoryInfo() {
+    std::string strPath;
+    std::list<FILEINFO>listFileInfos;
+    if (CServerSocket::getInstance()->GetFilePath(strPath) == false) {//只有当sCmd==2时，他才返回true与对应的路径信息
+        OutputDebugString(_T("当前的命令，不是获取文件列表，命令解析错误！！！"));
+        return -1;
+    }
+    if (_chdir(strPath.c_str()) != 0) { //int _chdir(const char *dirname)函数的作用：切换当前工作目录到 dirname 指定的路径。
+        /*返回 0：表示成功切换到目标目录（说明对该目录有访问权限）。
+        返回 -1：表示切换失败（失败原因包括 “没有权限访问目录”“目录不存在” 等）。*/
+        FILEINFO finfo;
+        finfo.IsInvalid = true;
+        finfo.IsDirectory = true;
+        finfo.HasNext = false;//没有权限访问文件夹，那肯定没有下1个文件了
+        memcpy(finfo.szFileName, strPath.c_str(), strPath.size());
+        //listFileInfos.push_back(finfo);
+        CPacket pack(2, (byte*)&finfo, sizeof(finfo));//打包文件信息
+        CServerSocket::getInstance()->Send(pack);//发送文件信息
+        OutputDebugString(_T("没有权限访问目录！！！"));
+        return -2;
+    }
+    _finddata_t fdata;
+    int hfind = 0;
+    if ((hfind = _findfirst("*", &fdata)) == -1) { //说明给定的路径里没有任何文件
+        OutputDebugString(_T("没有找到任何文件！！！"));
+        return -3;
+    }
+    do {
+        FILEINFO finfo;
+        finfo.IsDirectory = (fdata.attrib & _A_SUBDIR) != 0;//与&上一个属性，如果返回0则表示这个路径不是一个文件夹，如果是0则表示是一个文件夹
+        memcpy(finfo.szFileName, fdata.name, strlen(fdata.name));
+        //listFileInfos.push_back(finfo); 
+        CPacket pack(2, (byte*)&finfo, sizeof(finfo));//打包文件信息
+        CServerSocket::getInstance()->Send(pack);//发送文件信息的包   
+    } while (!_findnext(hfind, &fdata));
+    //注意，一有信息就发送好一点，因为有的文件夹有海量的文件，你不能说等着查完所有文件才发送返回信息，这样对于使用是很不友好的，
+    //控制端与客户端会产生很大的延迟，即便是TCP连接，也不能一直占用资源而不做任何事，很浪费。
+    //发送信息到控制端
+    FILEINFO finfo;
+    finfo.HasNext = false;//此时finfo.HasNext置空，然后这个信息被打包进下一个包发给控制端
+    CPacket pack(2, (byte*)&finfo, sizeof(finfo));//打包文件信息（finfo.HasNext为false表示文件数据已发送完毕，这样控制端就不会一直等待文件信息的发送了）
+    CServerSocket::getInstance()->Send(pack);//发送文件信息的包  
+    return 0;
+}
 
 int main()
 {
@@ -78,7 +139,6 @@ int main()
                 TOD0: socket（套接字）、bind（绑定）、listen（监听）、
                   accept（接收）、read（读取）、write（写入）、close（关闭）
             */
-
             //CServerSocket* pserver = CServerSocket::getInstance();//创建单例
             //int count=0;
             //if (pserver->InitSocket() == false) {
@@ -95,11 +155,40 @@ int main()
             //        MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
             //        count++;
             //    }
-            //    int ret = pserver->DealCommand();
+            //    int ret = pserver->DealCommand();//获取命令,DealCommand函数获取的是一个文本数据（1、2、3...）
             //}  
             
             //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
-            MakeDriverInfo();//调用
+            int nCmd = 1;
+            switch (nCmd) {
+            case 1://查看磁盘分区
+                MakeDriverInfo();//调用磁盘分区信息查询函数
+                break;
+            case 2://查看指定目录下的文件
+                MakeDirectoryInfo();
+                break;
+            }
+           
+
+
+
+
+        }
+    }
+    else
+    {
+        // TODO: 更改错误代码以符合需要
+        wprintf(L"错误: GetModuleHandle 失败\n");
+        nRetCode = 1;
+    }
+
+    return nRetCode;
+}
+
+
+
+
+
 
 //套接字初始化
 /*
@@ -142,17 +231,3 @@ int main()
 
             //全局静态变量：在程序运行之前就会进行初始化，在main函数返回后才会进行析构，可以满足我们对服务器建立与断连的要求。
 */
-
-
-
-        }
-    }
-    else
-    {
-        // TODO: 更改错误代码以符合需要
-        wprintf(L"错误: GetModuleHandle 失败\n");
-        nRetCode = 1;
-    }
-
-    return nRetCode;
-}
