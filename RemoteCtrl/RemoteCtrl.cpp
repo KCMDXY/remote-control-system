@@ -15,7 +15,6 @@
 //#pragma comment( linker, "/subsystem:console /entry:mainCRTStartup" )
 //#pragma comment( linker, "/subsystem:console /entry:WinMainCRTStartup" )
 
-
 // 唯一的应用程序对象
 //分支003
 //2025.11.26决定，本地子功能开发在sub_func分支进行，local_branch分支用于协作开发与本地版本验证
@@ -56,6 +55,7 @@ int MakeDriverInfo() {
     return 0;
 }
 
+
 #include<list>
 #include<io.h> //里边有_findfirst函数
 //存放文件信息的结构体
@@ -72,7 +72,6 @@ typedef struct file_info {
     bool HasNext;//是否还有后续，0无、1有（这里的后续是指路径下文件夹下面是否还有文件，为了查到一个文件就返回一个，而不是等着查了很多一直卡着不返回）
     char szFileName[256];//存放文件名
 }FILEINFO,*PFILEINFO;
-
 //用于查看指定目录下的文件信息
 int MakeDirectoryInfo() {
     std::string strPath;
@@ -119,12 +118,67 @@ int MakeDirectoryInfo() {
     return 0;
 }
 
+
+//打开文件的函数（核心操作为调用“双击文件”的函数）
+int RunFile() {
+    std::string strPath;
+    CServerSocket::getInstance()->GetFilePath(strPath);
+    ShellExecuteA(NULL, NULL, strPath.c_str(), NULL, NULL, SW_SHOWNORMAL);//相当于双击了一下文件图标
+    CPacket pack(3, NULL, 0);//打包文件信息
+    CServerSocket::getInstance()->Send(pack);//发送文件信息
+    return 0;
+}
+//功能：下载文件并通过网络发送给客户端
+int DownloadFile() {
+    std::string strPath; // 存储要下载的文件路径
+    long long data = 0;
+    CServerSocket::getInstance()->GetFilePath(strPath); // 从服务器单例中获取目标文件的路径（具体路径由之前的命令交互确定）
+    FILE* pFile = NULL;
+    errno_t err = fopen_s(&pFile , strPath.c_str(), "rb");// 以二进制只读方式打开文件（"rb"确保跨平台兼容性，避免文本模式转换）
+    if (err != 0) 
+    {   // 发送一个空包（命令4；此时data默认为0，表示是一个空包）告知客户端文件打开失败
+        CPacket pack(4, (byte*)&data, 0);
+        CServerSocket::getInstance()->Send(pack);
+        return -1; 
+    }
+
+    if (pFile != NULL) {
+        fseek(pFile, 0, SEEK_END);//将文件指针移动到文件末尾（SEEK_END 表示文件结尾）
+        data = _ftelli64(pFile);//_ftelli64 支持大文件（超过4GB）----ftell系列函数支持获取当前文件指针的位置，用于获取文件大小
+        CPacket head(4, (byte*)&data, 8);//先用8个字节对文件的大小信息进行打包并发送，告对方你点开的文件有多大
+        fseek(pFile, 0, SEEK_SET);
+
+        char buffer[1024] = "";  // 缓冲区，每次读取1024字节。  比较慢，所以前面才先写了个文件大小包去发送，防止控制方等得久不耐烦。
+        size_t rlen = 0;
+        /*循环读取文件内容并发送：
+            1. 每次最多读取1024字节到buffer
+            2. 将读取的内容打包（命令4）并发送给客户端
+            3. 当实际读取字节数小于1024时，说明已到文件末尾，退出循环
+         */
+        do {
+            rlen = fread(buffer, 1, 1024, pFile);  // 读取文件数据到缓冲区 (fread函数为读取二进制文件内容的函数)
+            CPacket pack(4, (BYTE*)buffer, rlen);
+            CServerSocket::getInstance()->Send(pack);
+        } while (rlen >= 1024);  // 若读取满1024字节，继续循环；否则结束
+        
+        fclose(pFile);  // 这句话一定要写，开启文件后一定要关闭，释放资源。
+    }
+    // 发送一个空包（命令4）作为文件传输结束的标志 。虽然已经知道文件大小了，但防止读一半不能读了所以添加一个终止符也是可以的。
+    CPacket pack(4, NULL, 0);
+    CServerSocket::getInstance()->Send(pack);
+    return 0;
+}/*fopen_s的设计更安全：
+ *  它的返回值是错误码（而非文件指针），调用成功返回0，失败返回非 0；
+ *  文件指针通过 ** 输出参数（&pFile）** 传递，避免了 “返回NULL未校验” 的风险
+ */
+
+
+
+
 int main()
 {
     int nRetCode = 0;
-
     HMODULE hModule = ::GetModuleHandle(nullptr);
-
     if (hModule != nullptr)
     {
         // 初始化 MFC 并在失败时显示错误
@@ -167,6 +221,13 @@ int main()
             case 2://查看指定目录下的文件
                 MakeDirectoryInfo();
                 break;
+            case 3: //打开文件
+                RunFile();
+                break;
+            case 4: //下载文件
+                DownloadFile();
+                break;
+
             }
            
 

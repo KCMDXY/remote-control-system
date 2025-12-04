@@ -24,8 +24,14 @@ public:
 		sHead = 0xFEFF;
 		nLength =(DWORD) (nSize + 4);//包长度为数据长度+控制命令长度+检验和长度
 		sCmd = nCmd;//控制命令，可以自由编号，比如说打包包命令我就定义为1号命令
-		strData.resize(nSize);
-		memcpy((void*)strData.c_str(), pData, nSize);
+		if (nSize > 0) 
+		{	//只有当有数据时才需要进行打包，否则数据字符串清空
+			strData.resize(nSize);
+			memcpy((void*)strData.c_str(), pData, nSize);
+		}
+		else {
+			strData.clear();
+		}
 		sSum = 0;
 		for (size_t j = 0; j < strData.size(); j++) {
 			sSum += byte(strData[j]) & 0xFF;
@@ -204,7 +210,7 @@ public:
 
 	//获取想要访问的目录路径的函数
 	bool GetFilePath(std::string strPath) {
-		if (m_packet.sCmd == 2) {
+		if ((m_packet.sCmd >= 2) && (m_packet.sCmd <= 4)) {
 			strPath = m_packet.strData;
 			return true;
 		}
