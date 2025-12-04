@@ -111,12 +111,24 @@ public:
 	WORD sHead;//固定位FE FF  2
 	DWORD nLength;//包长度 4
 	WORD sCmd;//控制命令  2
-	std::string strData;//包数据（仅包括包的数据部分）
+	std::string strData;//包数据（仅包括包的数据部分）,程序中其实它相当于一个缓冲区（存任何数据都可以）
 	WORD sSum;//检验和  2
 	std::string strOut;//用于存放整个包的数据（包括固定位、长度、控制命令等等）
 };
-
 #pragma pack(pop) //将pack出栈，清空
+
+//鼠标状态结构体
+typedef struct MouseEvent {
+	MouseEvent() { 
+		nAction = 0;
+		nButton = -1;
+		ptXY.x = 0;//点结构体类型的变量，自身就有x、y的属性
+		ptXY.y = 0;
+	}
+	WORD nAction;//点击、移动、双击
+	WORD nButton;//左键、右键、中键
+	POINT ptXY;//坐标
+}MOUSEEV,*PMOUSEEV;
 
 class CServerSocket
 {
@@ -217,6 +229,15 @@ public:
 		return false;
 	}
 
+	//获取鼠标状态的函数
+	bool GetMouseEvent(MOUSEEV& mouse) {
+		if (m_packet.sCmd == 5) {
+			memcpy(&mouse, m_packet.strData.c_str(), sizeof(MOUSEEV));
+			return true;//说明拿到了鼠标状态
+		}
+		return false;
+	}
+
 private:
 //将新增类实例所需要的函数定义成私有，那么非类内部代码定义实例就会报错而无法定义成功，这就叫单例。
 
@@ -224,15 +245,16 @@ private:
 	SOCKET m_client;//存放建立好的客户端连接套接字（客户端与服务器进行通信用的套接字，是通信的必要字段）
 	CPacket m_packet;//存放数据报，里边会包含客户端与操控端的交互命令、产生的数据等等
 
-	CServerSocket& operator-(const CServerSocket& ss) {}; 
 	//赋值运算符重载函数，这里是私有成员（结合单例模式，禁止对象赋值，避免多实例）
+	CServerSocket& operator-(const CServerSocket& ss) {}; 
 	
+	//拷贝构造函数，同样是私有成员（单例模式下禁止对象拷贝，确保唯一实例）
 	CServerSocket(const CServerSocket& ss) {
 		m_sock = ss.m_sock;
 		m_client = ss.m_client;//初始化
-	};
-	//拷贝构造函数，同样是私有成员（单例模式下禁止对象拷贝，确保唯一实例）
-
+	};	
+	
+	//确保套接字初始化函数在main函数前被调用
 	CServerSocket() {
 		m_client = INVALID_SOCKET;//初始化
 		if (InitSockEnv() == false) {
@@ -240,16 +262,16 @@ private:
 			exit(0);//如果套接字环境初始化都错误，程序也没有运行下去的必要了，直接弹出窗口进行报错并退出程序即可。
 		}
 		m_sock = socket(PF_INET, SOCK_STREAM, 0);//初始化
-	};
-	//确保套接字初始化函数在main函数前被调用
-
+	};	
+	
+	//析构函数，在main函数后被调用
 	~CServerSocket() {
 		closesocket(m_sock);//在项目结束之前，服务器理应处于工作状态，那么在此之前客户端资源都不应被关闭
 		WSACleanup();//由于析构函数的特性，其内部的内容在外部定义的类成员的生命周期内仅会被运行一次
 		//与WSAStartup()成对出现，清除网络用
 	};
-	//析构函数，在main函数后被调用
 
+	//初始化网络连接的函数，之后才是获取套接字的操作流程
 	BOOL InitSockEnv() {
 		WSADATA data;
 		if (WSAStartup(MAKEWORD(1, 1), &data) != 0) {
@@ -258,8 +280,8 @@ private:
 		return true;
 		//WSAStartup：启动 Winsock 库，MAKEWORD(1,1)指定使用 Winsock 1.1 版本（兼容基础 TCP/IP 功能），&data用于接收初始化结果。
 	}
-	//初始化网络连接的函数，之后才是获取套接字的操作流程
-
+	
+	//用于销毁m_instance套接字资源的静态函数
 	static void releaseInstance() {
 		if (m_instance != NULL) {
 			CServerSocket* tmp = m_instance;
@@ -267,21 +289,20 @@ private:
 			delete tmp;
 		}
 	}
-	//用于销毁m_instance套接字资源的静态函数
 
 	static CServerSocket* m_instance;//声明，意味着需要在.cpp文件中定义，否则会报错
+
 	class CHelper {
-	public:
-		CHelper() {
+		public:
+			CHelper() {
 			CServerSocket::getInstance();
 		}
-		~CHelper() {
+			~CHelper() {
 			CServerSocket::releaseInstance();
 		}
 	};
 	static CHelper m_CHelper;
 	//他是一个类中类，主要用于实例化时的构造析构调用getInstance、releaseInstance函数，确保套接字资源的初始化与释放
-
 };
 
 /*关于一些知识的思考：
