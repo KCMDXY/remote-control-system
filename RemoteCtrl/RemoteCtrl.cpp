@@ -5,6 +5,7 @@
 #include "RemoteCtrl.h"
 #include "ServerSocket.h"
 #include <direct.h> //与磁盘有关的库
+#include <atlimage.h>//图形库
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -167,7 +168,8 @@ int DownloadFile() {
     CPacket pack(4, NULL, 0);
     CServerSocket::getInstance()->Send(pack);
     return 0;
-}/*fopen_s的设计更安全：
+}
+/*fopen_s的设计更安全：
  *  它的返回值是错误码（而非文件指针），调用成功返回0，失败返回非 0；
  *  文件指针通过 ** 输出参数（&pFile）** 传递，避免了 “返回NULL未校验” 的风险
  */
@@ -268,6 +270,86 @@ int MouseEvent() {
 }
 
 
+// 引入GDI+头文件
+#include <gdiplus.h>
+// 链接GDI+库
+#pragma comment(lib, "gdiplus.lib")
+//功能：实现屏幕截图，并将截图以PNG格式（测试多个类型后进行取舍的）打包发送给客户端
+int SendScreen() {
+    //GDI图像容器，是MFC的CImage对象，用于存储截图
+    CImage screen;
+    //获取整个屏幕的上下文（DC），参数为NULL表示获取的是整个屏幕的DC，用于后续绘制/截图操作
+    HDC hScreen = ::GetDC(NULL);
+
+    //获取屏幕参数
+    //1.获取屏幕的颜色位数（每像素的位数），GetDeviceCaps函数传进去屏幕DC与“请求每像素颜色位数”
+    int nBitPerPixel = GetDeviceCaps(hScreen, BITSPIXEL);
+    //2.屏幕宽度（水平分辨率）
+    int nWidth = GetDeviceCaps(hScreen, HORZRES);
+    //3.屏幕高度（垂直分辨率）
+    int nHeight = GetDeviceCaps(hScreen, VERTRES);
+
+    //创建于屏幕尺寸、颜色位数匹配的CImage（准备存储截图）
+    screen.Create(nWidth, nHeight, nBitPerPixel);
+    //将屏幕内容复制到CImage的DC中：
+    //参数：目标DC（截图容器）、目标起点（0,0）、目标宽高（1920,1024）、源DC（屏幕）、元起点（0,0）、复制方式
+    BitBlt(screen.GetDC(), 0, 0, nWidth, nHeight, hScreen, 0, 0, SRCCOPY);
+    ReleaseDC(NULL, hScreen);//释放屏幕DC，与GetDC成对调用，避免资源浪费
+    
+    //将CImage存储到内存流再打包发送
+    //1.分配可以移动的全局内存块（用于存储PNG数据）
+    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, 0);
+    if (hMem == NULL)return -1;
+
+    IStream* pStream = NULL;//2.在全局内存上创建IStream
+    HRESULT ret = CreateStreamOnHGlobal(hMem, true, &pStream);
+    if (ret == S_OK) {
+        //3.将CImage以PNG的格式保存到内存流
+        screen.Save(pStream, Gdiplus::ImageFormatPNG);
+        //4.将内存流指针移回起始位置，准备读取数据
+        LARGE_INTEGER bg = { 0 };
+        pStream->Seek(bg, STREAM_SEEK_SET, NULL);
+        //5.锁定全局内存，获取PNG数据的指针和大小
+        PBYTE pData = (LPBYTE)GlobalLock(hMem);
+        SIZE_T nSize = GlobalSize(hMem);
+        //6.打包数据并发送
+        CPacket pack(6, pData, nSize);
+        CServerSocket::getInstance()->Send(pack);
+        //7.解锁全局内存，与GlobalLock成对调用
+        GlobalUnlock(hMem);
+    }
+    // （注释代码）测试PNG/JPG格式的保存耗时
+    /*
+    for (int i = 0; i < 10; i++) {
+        DWORD tick = GetTickCount64();//获取从系统启动到当前时刻所经过的毫秒数（以 64 位整数返回）
+        screen.Save(_T("test2025.png"), Gdiplus::ImageFormatPNG);//保存到硬盘
+        TRACE("png %d\r\n", GetTickCount64() - tick); // 打印PNG保存耗时
+        tick = GetTickCount64();
+        screen.Save(_T("test2025.jpg"), Gdiplus::ImageFormatJPEG);
+        TRACE("jpg %d\r\n", GetTickCount64() - tick); // 打印JPG保存耗时
+    }
+    */
+    pStream->Release();//释放内存流
+    GlobalFree(hMem);  //释放全局内存
+    screen.ReleaseDC();//释放CImage的DC
+    return 0;
+}/*
+ 位图表示色彩时：红绿蓝三种颜色表示他们的颜色深度用0--255来表示，数值越大颜色愈深（0为黑，三个255为透明）
+ 255在二进制中是8位数字来表示的，所以位图颜色nBitPerPixel获取到的值应为8+8+8=24，也就是说位图颜色一般是24位每像素。
+ 一个1920*1080的屏幕大小一般为1920*1080*24=49,766,400。
+ */
+
+
+int LockMachine() {
+    
+    return 0;
+}
+
+int UnLockMachine() {
+
+    return 0;
+}
+
 int main()
 {
     int nRetCode = 0;
@@ -306,7 +388,7 @@ int main()
             //}  
             
             //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
-            int nCmd = 1;
+            int nCmd = 6;
             switch (nCmd) {
             case 1://查看磁盘分区
                 MakeDriverInfo();//调用磁盘分区信息查询函数
@@ -322,6 +404,15 @@ int main()
                 break;
             case 5://鼠标操作事件
                 MouseEvent();
+                break;
+            case 6://发送屏幕内容=>发送屏幕的截图
+                SendScreen();
+                break;
+            case 7://锁机
+                LockMachine();
+                break;
+            case 8://解锁
+                UnLockMachine();
                 break;
 
             }

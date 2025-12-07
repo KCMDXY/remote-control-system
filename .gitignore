@@ -30,3 +30,6 @@ Debug/
 /RemoteCtrl/Debug/RemoteCtrl.pdb
 *.jpg
 *.png
+/RemoteCtrl/*.aps
+/RemoteCtrl/RemoteCtrl.aps
+/RemoteCtrl/*.aps
