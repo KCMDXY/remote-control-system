@@ -339,10 +339,41 @@ int SendScreen() {
  一个1920*1080的屏幕大小一般为1920*1080*24=49,766,400。
  */
 
+#include"LockDialog.h"
+CLockDialog dlg;//全局变量
 
-int LockMachine() {
-    
-    return 0;
+// 功能：创建一个置顶对话框实现简易界面锁定，按下ESC键解锁
+int LockMachine(){
+    // 1. 创建对话框：IDD_DIALOG_INFO是对话框的资源ID（在资源文件中定义），NULL表示无父窗口
+    dlg.Create(IDD_DIALOG_INFO, NULL);
+    // 2. 显示对话框：SW_SHOW表示正常显示窗口（与SW_HIDE隐藏相对）
+    dlg.ShowWindow(SW_SHOW);
+    // 3. 设置对话框为置顶窗口（关键锁定逻辑）：
+    //    &dlg.wndTopMost：指定窗口置顶（始终在所有窗口最上层）
+    //    后四个0：x、y坐标和宽高，因后续参数SWP_NOSIZE|SWP_NOMOVE，此处无效
+    //    SWP_NOSIZE：保持窗口原有大小，不改变
+    //    SWP_NOMOVE：保持窗口原有位置，不移动
+    dlg.SetWindowPos(&dlg.wndTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
+
+    MSG msg;  // 存储系统消息的结构体（如键盘、鼠标事件）
+    // 4. 启动消息循环（保证窗口能响应事件，如显示、键盘输入）
+    //    GetMessage：从消息队列中获取消息，无消息时阻塞，有消息时返回非0
+    while (GetMessage(&msg, NULL, 0, 0)) {
+        TranslateMessage(&msg);  // 翻译消息（如将WM_KEYDOWN转换为WM_CHAR，处理字符输入）
+        DispatchMessage(&msg);   // 分发消息到对应的窗口过程（让对话框响应消息）
+        // 5. 监听键盘按下事件（WM_KEYDOWN）
+        if (msg.message == WM_KEYDOWN) {
+            // 打印消息详情（调试用）：消息类型、按键虚拟键码、附加参数
+            TRACE("msg:%08X wparam:%08X lparam:%08X\r\n", msg.message, msg.wParam, msg.lParam);
+            // 判断是否按下ESC键：0x1B是ESC键的虚拟键码
+            if (msg.wParam == 0x1B) {
+                break;  // 按下ESC，跳出消息循环，解除锁定
+            }
+        }
+    }
+    // 6. 销毁对话框，释放窗口资源（与Create成对调用）
+    dlg.DestroyWindow();
+    return 0; 
 }
 
 int UnLockMachine() {
@@ -388,7 +419,7 @@ int main()
             //}  
             
             //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
-            int nCmd = 6;
+            int nCmd = 7;
             switch (nCmd) {
             case 1://查看磁盘分区
                 MakeDriverInfo();//调用磁盘分区信息查询函数
