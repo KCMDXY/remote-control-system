@@ -28,3 +28,5 @@ Debug/
 /RemoteCtrl/.vs/RemoteCtrl/FileContentIndex
 /RemoteCtrl/.vs/RemoteCtrl/FileContentIndex
 /RemoteCtrl/Debug/RemoteCtrl.pdb
+*.jpg
+*.png
