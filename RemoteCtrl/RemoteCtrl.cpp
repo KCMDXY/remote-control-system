@@ -339,29 +339,49 @@ int SendScreen() {
  一个1920*1080的屏幕大小一般为1920*1080*24=49,766,400。
  */
 
-#include"LockDialog.h"
-CLockDialog dlg;//全局变量
 
-// 功能：创建一个置顶对话框实现简易界面锁定，按下ESC键解锁
-int LockMachine(){
-    // 1. 创建对话框：IDD_DIALOG_INFO是对话框的资源ID（在资源文件中定义），NULL表示无父窗口
-    dlg.Create(IDD_DIALOG_INFO, NULL);
-    // 2. 显示对话框：SW_SHOW表示正常显示窗口（与SW_HIDE隐藏相对）
-    dlg.ShowWindow(SW_SHOW);
-    // 3. 设置对话框为置顶窗口（关键锁定逻辑）：
-    //    &dlg.wndTopMost：指定窗口置顶（始终在所有窗口最上层）
-    //    后四个0：x、y坐标和宽高，因后续参数SWP_NOSIZE|SWP_NOMOVE，此处无效
-    //    SWP_NOSIZE：保持窗口原有大小，不改变
-    //    SWP_NOMOVE：保持窗口原有位置，不移动
+#include"LockDialog.h"
+CLockDialog dlg;//全局变量，对话框资源
+unsigned threadid = 0;//存储进程ID用
+
+//子线程用于实现锁机窗口，防止锁机以后无法开机的线程问题，因为点击键盘的消息队列只在锁机函数里时，其他函数无法对他进行干扰导致锁死
+unsigned _stdcall threadLockDlg(void* arg) 
+{
+    TRACE("%s(&d):%d\r\n", __FUNCTION__, __LINE__, GetCurrentThreadId());
+
+    dlg.Create(IDD_DIALOG_INFO, NULL);//创建对话框：IDD_DIALOG_INFO是对话框的资源ID（在资源文件中定义），NULL表示无父窗口
+    dlg.ShowWindow(SW_SHOW);//显示对话框：SW_SHOW表示正常显示窗口（与SW_HIDE隐藏相对）
+    //遮蔽后台窗口
+    CRect rect;
+    rect.left = 0;
+    rect.top = 0;
+    rect.right = GetSystemMetrics(SM_CXFULLSCREEN);
+    rect.bottom = GetSystemMetrics(SM_CYFULLSCREEN);
+    rect.bottom *= 1.05;
+    TRACE("right = %d bottom = %d\r\n", rect.right, rect.bottom);
+    dlg.MoveWindow(rect);
+    //设置对话框为置顶窗口（关键锁定逻辑）
     dlg.SetWindowPos(&dlg.wndTopMost, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
+    //&dlg.wndTopMost：指定窗口置顶（始终在所有窗口最上层）;后四个0：x、y坐标和宽高，因后续参数SWP_NOSIZE|SWP_NOMOVE，此处无效; SWP_NOSIZE：保持窗口原有大小，不改变; SWP_NOMOVE：保持窗口原有位置，不移动。
+
+    //限制鼠标功能：禁止点击产生的反馈，虽然还是能点但没用
+    ShowCursor(false);
+    ::ShowWindow(::FindWindow(_T("Shell_TrayWnd"), NULL), SW_HIDE);//隐藏系统任务栏并让窗口置于顶层
+
+    //dlg.GetWindowRect(rect);
+    rect.left = 0;
+    rect.top = 0;
+    rect.right = 1;
+    rect.bottom = 1;
+    ClipCursor(rect);//限制鼠标活动范围:严格为屏幕左上角不能动
 
     MSG msg;  // 存储系统消息的结构体（如键盘、鼠标事件）
-    // 4. 启动消息循环（保证窗口能响应事件，如显示、键盘输入）
+    //启动消息循环（保证窗口能响应事件，如显示、键盘输入）
     //    GetMessage：从消息队列中获取消息，无消息时阻塞，有消息时返回非0
     while (GetMessage(&msg, NULL, 0, 0)) {
         TranslateMessage(&msg);  // 翻译消息（如将WM_KEYDOWN转换为WM_CHAR，处理字符输入）
         DispatchMessage(&msg);   // 分发消息到对应的窗口过程（让对话框响应消息）
-        // 5. 监听键盘按下事件（WM_KEYDOWN）
+        //监听键盘按下事件（WM_KEYDOWN）
         if (msg.message == WM_KEYDOWN) {
             // 打印消息详情（调试用）：消息类型、按键虚拟键码、附加参数
             TRACE("msg:%08X wparam:%08X lparam:%08X\r\n", msg.message, msg.wParam, msg.lParam);
@@ -371,13 +391,32 @@ int LockMachine(){
             }
         }
     }
-    // 6. 销毁对话框，释放窗口资源（与Create成对调用）
-    dlg.DestroyWindow();
-    return 0; 
+
+    ShowCursor(true);
+    ::ShowWindow(::FindWindow(_T("Shell_TrayWnd"), NULL), SW_SHOW);//恢复隐藏的系统任务栏
+    dlg.DestroyWindow();//销毁对话框（与Create成对调用）
+    _endthreadex(0);//关闭子线程
+    return 0;
 }
 
+// 功能：创建一个置顶对话框实现简易界面锁定，按下ESC键解锁
+int LockMachine(){
+    if ((dlg.m_hWnd == NULL) || (dlg.m_hWnd == INVALID_HANDLE_VALUE)) {
+        //_beginthread(threadLockDlg, 0, NULL);//启动锁机子线程，控制屏幕显示、鼠标、键盘
+        _beginthreadex(NULL,0, threadLockDlg, 0, NULL,&threadid);
+        TRACE("threadid=%d\r\n", threadid);
+    }
+    CPacket pack(7, NULL, 0);
+    CServerSocket::getInstance()->Send(pack);
+    return 0; 
+}
+// 功能：将锁机界面关闭并退出锁机状态，具体为向对应锁机线程发送信息进行关闭
 int UnLockMachine() {
-
+    //dlg.SendMessage(WM_KEYDOWN, 0x1B, 00010001);//模拟atlTraceGeneral - msg:00000100 wparam:0000001B lparam:00010001。模拟按下退出键的操作。
+    //::SendMessage(dlg.m_hWnd, WM_KEYDOWN, 0x1B, 0x01E0001);
+    PostThreadMessage(threadid, WM_KEYDOWN, 0x1B, 0);//向指定线程发送开机按键信息
+    CPacket pack(8, NULL, 0);
+    CServerSocket::getInstance()->Send(pack);
     return 0;
 }
 
@@ -441,15 +480,21 @@ int main()
                 break;
             case 7://锁机
                 LockMachine();
+                //Sleep(50);
+                //LockMachine();
                 break;
             case 8://解锁
                 UnLockMachine();
                 break;
 
             }
-           
-
-
+            //锁机后，测试解锁函数是否能工作
+            Sleep(5000);
+            UnLockMachine();
+            TRACE("m_hWnd=%08X\r\n", dlg.m_hWnd);
+            while (dlg.m_hWnd != NULL) {
+                Sleep(10);
+            }
 
 
         }
