@@ -9,5 +9,5 @@ CServerSocket*CServerSocket::m_instance = NULL;//¶¨ÒåÒ»ÏÂ²¢ÇÒÖ¸ÕëÖÃ¿Õ£¬Ö»ÊÇÎªÁËÂ
 CServerSocket::CHelper CServerSocket::m_CHelper;//±äÁ¿ËùÊôµÄÀà + ±äÁ¿ËùÊôµÄ¶ÔÏó
 //ËùÓĞÀà¶ÔÏóÉùÃ÷ÒÔºó£¬¶ÔÏóÄÚ²¿¶¼»á´æÔÚÕâÑùÒ»¸öm_CHelper¶ÔÏó£¬Ò²ÒâÎ¶×ÅÊµÀı¿ÉÒÔ½øĞĞÌ×½Ó×ÖµÄ»ñÈ¡ÓëÏú»Ù
 
-//CServerSocket* pserver = CServerSocket::getInstance();
+CServerSocket* pserver = CServerSocket::getInstance();
 //ÓÃÓÚÕ¹Ê¾Ê¹ÓÃ¾²Ì¬³ÉÔ±º¯ÊıµÄ·½·¨£¨¾ßÌåÊµÏÖÔ­Àí¾ÍÊÇĞéÄâÀàÊµÀı¶ÔÏó¶ÔÀàÄÚ¾²Ì¬º¯Êı½øĞĞµ÷ÓÃ£©
