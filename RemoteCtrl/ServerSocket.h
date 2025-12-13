@@ -6,7 +6,7 @@
 #include "pch.h"
 #include "framework.h"//网络编程的头文件
 
-
+//包结构体
 class CPacket
 {
 public:
@@ -168,9 +168,11 @@ public:
 	
 	/*获取客户端的函数*/
 	bool AcceptClient() {
+		TRACE("enter AcceptClient!\r\n");
 		sockaddr_in client_adr;
 		int cli_sz = sizeof(client_adr);
 		m_client = accept(m_sock,(sockaddr*)&client_adr,&cli_sz);//通过套接字获取客户端
+		TRACE("m_client = %d\r\n", m_client);
 		if (m_client == -1)return false;
 		return true;
 		//recv(client, buffer, sizeof(buffer), 0);
@@ -188,11 +190,17 @@ public:
 		if (m_client == -1)return -1;//如果客户端解析失败
 		//char buffer[1024] = "";
 		char* buffer = new char[BUFFER_SIZE];//最大可缓存4K大小的包
+		if (buffer == NULL) {
+			TRACE("内存不足\r\n");
+			return -2;
+		}
 		memset(buffer, 0, BUFFER_SIZE);
 		size_t index = 0;//记录数据报总长度
 		while (true) {
-			size_t len = recv(m_client, buffer+index, BUFFER_SIZE-index, 0);
+			size_t len = recv(m_client, buffer + index, BUFFER_SIZE - static_cast<size_t>(index), 0);
+			TRACE("recv_len= %d\r\n", len);//打印日志看看数据包长度多少
 			if (len <= 0) {
+				delete[]buffer;
 				return -1;
 			}
 			//TODO:处理命令
@@ -202,9 +210,12 @@ public:
 			if (len > 0) { //如果数据解析成功
 				memmove(buffer, buffer + len, BUFFER_SIZE-len);//buffer是临时变量，用完要让他依次前移覆盖用过的地方方便下次使用
 				index -= len;
-				return  m_packet.sCmd;
+				delete[]buffer;
+				TRACE("server_m_packet.sCmd %d\r\n", m_packet.sCmd);
+				return  m_packet.sCmd;//返回包里的命令号
 			}
 		}
+		delete[]buffer;
 		return -1;//意外情况就返回-1（也就是数据解析失败）
 	}
 
@@ -216,6 +227,7 @@ public:
 
 	//自己打包包以后直接发送包的函数（需要传进来一个打包好的包）
 	bool Send(CPacket&pack) {
+		TRACE("Server Send m_client = %d\r\n", m_client);
 		if (m_client == -1)return false;
 		return send(m_client,pack.Data(), pack.Size(), 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
 	}
@@ -236,6 +248,17 @@ public:
 			return true;//说明拿到了鼠标状态
 		}
 		return false;
+	}
+
+	// 功能：获取缓存包这个对象本身
+	CPacket& GetPacket() {
+		return m_packet;
+	}
+
+	// 功能：关闭客户端网络连接
+	void CloseClient() {
+		closesocket(m_client);
+		m_client = INVALID_SOCKET;
 	}
 
 private:

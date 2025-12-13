@@ -66,6 +66,7 @@ BEGIN_MESSAGE_MAP(CRemoteClientDlg, CDialogEx)
 	ON_WM_SYSCOMMAND()
 	ON_WM_PAINT()
 	ON_WM_QUERYDRAGICON()
+	ON_BN_CLICKED(IDC_BTN_TEST, &CRemoteClientDlg::OnBnClickedBtnTest)
 END_MESSAGE_MAP()
 
 
@@ -154,3 +155,20 @@ HCURSOR CRemoteClientDlg::OnQueryDragIcon()
 	return static_cast<HCURSOR>(m_hIcon);
 }
 
+
+void CRemoteClientDlg::OnBnClickedBtnTest()
+{
+	// TODO: 在此添加控件通知处理程序代码
+	CClientSocket* pClient = CClientSocket::getInstance();
+	bool ret = pClient->InitSocket("127.0.0.1");
+	if (!ret) {
+		AfxMessageBox("网络初始化失败!");
+		return;
+	}
+	CPacket pack(1981,NULL,0);
+	ret=pClient->Send(pack);
+	TRACE("Send ret %d\r\n", ret);   //	TRACE("true ack \r\n");
+	int cmd=pClient->DealCommand();
+	TRACE("ack:%d\r\n",cmd);//打印收到的命令是什么，按理来说应该是1981
+	pClient->CloseSock();//清空套接字，不能保证初始化和清空成对调用，所以这里再调用一下
+}

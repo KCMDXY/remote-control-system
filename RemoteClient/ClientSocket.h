@@ -5,8 +5,9 @@
 #include "pch.h"
 #include "framework.h"//网络编程的头文件
 #include <string>
+#include <vector>
 
-
+//包结构体
 class CPacket
 {
 public:
@@ -130,27 +131,9 @@ typedef struct MouseEvent {
 	POINT ptXY;//坐标
 }MOUSEEV, * PMOUSEEV;
 
-// 功能：根据Winsock错误码，获取对应的系统错误描述字符串
-std::string GetErrorInfo(int wsaErrCode) {
-	std::string ret;
-	LPVOID lpMsgBuf = NULL; // 存储错误信息的缓冲区
+//声明函数：功能：根据Winsock错误码，获取对应的系统错误描述字符串
+std::string GetErrInfo(int wsaErrCode);
 
-	// 调用系统API格式化错误信息：
-	// FORMAT_MESSAGE_FROM_SYSTEM：从系统获取错误描述
-	// FORMAT_MESSAGE_ALLOCATE_BUFFER：自动分配缓冲区
-	FormatMessage(
-		FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER,
-		NULL,
-		wsaErrCode, // 传入Winsock错误码
-		MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), // 使用系统默认语言
-		(LPTSTR)&lpMsgBuf, // 接收错误信息的缓冲区
-		0,
-		NULL
-	);
-	ret = (char*)lpMsgBuf; // 将缓冲区内容转为string
-	LocalFree(lpMsgBuf); // 释放系统分配的缓冲区，避免内存泄漏
-	return ret;
-}
 
 class CClientSocket
 {
@@ -169,6 +152,8 @@ public:
 
 	// 功能：初始化客户端套接字并连接指定IP的服务端
 	bool InitSocket(const std::string& strIPAddress) {
+		if (m_sock != INVALID_SOCKET) CloseSock();//重置客户端套接字
+		m_sock = socket(PF_INET, SOCK_STREAM, 0);//初始化;  客户端不能在构造函数中初始化，这样一旦控制端断开网络连接他就丢失了
 		if (m_sock == -1) return false; // 若套接字未初始化，直接返回失败
 
 		sockaddr_in serv_addr; // 服务端地址结构体
@@ -187,10 +172,10 @@ public:
 		if (ret == -1) { 
 			AfxMessageBox(_T("连接失败！"));
 			// 打印错误码与错误信息（WSAGetLastError获取套接字错误码,系统级错误码获取函数）
-			TRACE("连接失败：%d %s\r\n", WSAGetLastError(), GetErrorInfo(WSAGetLastError()).c_str());
+			TRACE("连接失败：%d %s\r\n", WSAGetLastError(), GetErrInfo(WSAGetLastError()).c_str());
 			return false;
 		}
-		return true; // 连接成功
+		return true; 
 	}
 
 
@@ -200,14 +185,20 @@ public:
 
 	/*校验客户端是否正确的函数*/
 	int DealCommand() {
-		if (m_sock == -1)return -1;//如果客户端解析失败
+		TRACE("come in ?\r\n");
+		if (m_sock == -1) return -1;//如果客户端解析失败
 		//char buffer[1024] = "";
-		char* buffer = new char[BUFFER_SIZE];//最大可缓存4K大小的包
+		char* buffer = m_buffer.data();//最大可缓存4K大小的包
+		if (buffer == NULL) {
+			TRACE("内存不足\r\n");
+			return -2;
+		}
 		memset(buffer, 0, BUFFER_SIZE);
 		size_t index = 0;//记录数据报总长度
 		while (true) {
-			size_t len = recv(m_sock, buffer + index, BUFFER_SIZE - index, 0);
+			size_t len = recv(m_sock, buffer + index, BUFFER_SIZE - static_cast<size_t>(index), 0);
 			if (len <= 0) {
+				delete[]buffer;
 				return -1;
 			}
 			//TODO:处理命令
@@ -217,9 +208,12 @@ public:
 			if (len > 0) { //如果数据解析成功
 				memmove(buffer, buffer + len, BUFFER_SIZE - len);//buffer是临时变量，用完要让他依次前移覆盖用过的地方方便下次使用
 				index -= len;
+				delete[]buffer;
+				TRACE("client_m_packet.sCmd %d\r\n", m_packet.sCmd);
 				return  m_packet.sCmd;
 			}
 		}
+		delete[]buffer;
 		return -1;//意外情况就返回-1（也就是数据解析失败）
 	}
 
@@ -231,6 +225,7 @@ public:
 
 	//自己打包包以后直接发送包的函数（需要传进来一个打包好的包）
 	bool Send(CPacket& pack) {
+		TRACE("m_sock=%d\r\n", m_sock);
 		if (m_sock == -1)return false;
 		return send(m_sock, pack.Data(), pack.Size(), 0) > 0;// pack.nLength+2+4包长度+包头+控制命令+检验和==数据报长度
 	}
@@ -253,9 +248,20 @@ public:
 		return false;
 	}
 
+	// 功能：获取缓存包这个对象本身
+	CPacket& GetPacket() {
+		return m_packet;
+	}
+
+	// 功能：关闭网络连接
+	void CloseSock() {
+		closesocket(m_sock);
+		m_sock = INVALID_SOCKET;
+	}
+
 private:
 	//将新增类实例所需要的函数定义成私有，那么非类内部代码定义实例就会报错而无法定义成功，这就叫单例。
-
+	std::vector<char> m_buffer;
 	SOCKET m_sock;//存放套接字（服务器监听套接字）
 	SOCKET m_client;//存放建立好的客户端连接套接字（客户端与服务器进行通信用的套接字，是通信的必要字段）
 	CPacket m_packet;//存放数据报，里边会包含客户端与操控端的交互命令、产生的数据等等
@@ -276,7 +282,7 @@ private:
 			MessageBox(NULL, _T("无法初始化套接字环境，请检查网络设置！"), _T("初始化错误！"), MB_OK | MB_ICONERROR);
 			exit(0);//如果套接字环境初始化都错误，程序也没有运行下去的必要了，直接弹出窗口进行报错并退出程序即可。
 		}
-		m_sock = socket(PF_INET, SOCK_STREAM, 0);//初始化
+		m_buffer.resize(BUFFER_SIZE);
 	};
 
 	//析构函数，在main函数后被调用

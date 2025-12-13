@@ -420,6 +420,51 @@ int UnLockMachine() {
     return 0;
 }
 
+
+// 功能：测试双端网络连接，仅用于开发人员测试用
+int TestConnect() {
+    CPacket pack(1981, NULL, 0);
+    bool ret = CServerSocket::getInstance()->Send(pack);
+    TRACE("Send ret = %d\r\n", ret);
+    return 0;
+}
+
+// 功能： 处理控制端命令
+int ExcuteCommand(int nCmd) {
+    int ret = 0;
+    switch (nCmd) {
+    case 1://查看磁盘分区
+        ret=MakeDriverInfo();//调用磁盘分区信息查询函数
+        break;
+    case 2://查看指定目录下的文件
+        ret=MakeDirectoryInfo();
+        break;
+    case 3: //打开文件
+        ret=RunFile();
+        break;
+    case 4: //下载文件
+        ret=DownloadFile();
+        break;
+    case 5://鼠标操作事件
+        ret=MouseEvent();
+        break;
+    case 6://发送屏幕内容=>发送屏幕的截图
+        ret=SendScreen();
+        break;
+    case 7://锁机
+        ret=LockMachine();
+        break;
+    case 8://解锁
+        ret=UnLockMachine();
+        break;
+    case 1981://测试双端网络连通性
+        ret = TestConnect();
+        break;
+
+    }
+    return ret;
+}
+
 int main()
 {
     int nRetCode = 0;
@@ -438,64 +483,39 @@ int main()
                 TOD0: socket（套接字）、bind（绑定）、listen（监听）、
                   accept（接收）、read（读取）、write（写入）、close（关闭）
             */
-            //CServerSocket* pserver = CServerSocket::getInstance();//创建单例
-            //int count=0;
-            //if (pserver->InitSocket() == false) {
-            //    MessageBox(NULL, _T("网络初始化异常，未能成功初始化，请检查网络状态！"), _T("网络初始化失败"), MB_OK | MB_ICONERROR);
-            //    exit(0);
-            //}
-            //while (CServerSocket::getInstance() != nullptr) {
-            //    
-            //    if (pserver->AcceptClient() == false) {
-            //        if (count >= 3) {
-            //            MessageBox(NULL, _T("多次无法正常接入用户，结束程序！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
-            //            exit(0);
-            //        }
-            //        MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
-            //        count++;
-            //    }
-            //    int ret = pserver->DealCommand();//获取命令,DealCommand函数获取的是一个文本数据（1、2、3...）
-            //}  
+            CServerSocket* pserver = CServerSocket::getInstance();//创建单例
+            int count=0;
+            if (pserver->InitSocket() == false) {
+                MessageBox(NULL, _T("网络初始化异常，未能成功初始化，请检查网络状态！"), _T("网络初始化失败"), MB_OK | MB_ICONERROR);
+                exit(0);
+            }
+            while (CServerSocket::getInstance() != nullptr) {
+                
+                if (pserver->AcceptClient() == false) {
+                    if (count >= 3) {
+                        MessageBox(NULL, _T("多次无法正常接入用户，结束程序！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+                        exit(0);
+                    }
+                    MessageBox(NULL, _T("无法正常接入用户，自动重试！"), _T("接入用户失败"), MB_OK | MB_ICONERROR);
+                    count++;
+                }
+                TRACE("AcceptClient return true\r\n");//接入成功打印成功，方便调试
+                int ret = pserver->DealCommand();//获取命令,DealCommand函数获取的是一个文本数据（1、2、3...）
+                TRACE("DealCommand ret = %d\r\n", ret);
+                if (ret > 0) {
+                    ret = ExcuteCommand(pserver->GetPacket().sCmd);//调用控制命令函数
+                    TRACE("final server ret = %d\r\n", ret);
+                    if (ret != 0) {
+                        TRACE("执行命令失败：%d ret=%d\r\n", pserver->GetPacket().sCmd, ret);
+                    }
+                    pserver->CloseClient();
+                    TRACE("success close connect\r\n");
+                }
+                
+            }  
             
             //sub_func分支特有，在子功能分支中可以屏蔽一些代码，专心一些功能的开发，后期再合并到master分支中进行测试
-            int nCmd = 7;
-            switch (nCmd) {
-            case 1://查看磁盘分区
-                MakeDriverInfo();//调用磁盘分区信息查询函数
-                break;
-            case 2://查看指定目录下的文件
-                MakeDirectoryInfo();
-                break;
-            case 3: //打开文件
-                RunFile();
-                break;
-            case 4: //下载文件
-                DownloadFile();
-                break;
-            case 5://鼠标操作事件
-                MouseEvent();
-                break;
-            case 6://发送屏幕内容=>发送屏幕的截图
-                SendScreen();
-                break;
-            case 7://锁机
-                LockMachine();
-                //Sleep(50);
-                //LockMachine();
-                break;
-            case 8://解锁
-                UnLockMachine();
-                break;
-
-            }
-            //锁机后，测试解锁函数是否能工作
-            Sleep(5000);
-            UnLockMachine();
-            TRACE("m_hWnd=%08X\r\n", dlg.m_hWnd);
-            while (dlg.m_hWnd != NULL) {
-                Sleep(10);
-            }
-
+            //int nCmd = 7;
 
         }
     }
